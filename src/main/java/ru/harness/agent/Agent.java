@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import ru.harness.agent.event.AgentEvent;
 import ru.harness.context.ContextManager;
 import ru.harness.tool.SpringAiToolAdapter;
+import ru.harness.tool.TodoStore;
 import ru.harness.tool.ToolRegistry;
 import ru.harness.tool.ToolResult;
 
@@ -28,19 +29,22 @@ public class Agent {
     private final ToolRegistry toolRegistry;
     private final SpringAiToolAdapter springAiToolAdapter;
     private final AgentProperties agentProperties;
+    private final TodoStore todos;
 
     public Agent(ChatModel chatModel,
                  ApplicationEventPublisher publisher,
                  ToolRegistry toolRegistry,
                  SpringAiToolAdapter springAiToolAdapter,
                  AgentProperties agentProperties,
-                 ContextManager contextManager) {
+                 ContextManager contextManager,
+                 TodoStore todos) {
         this.chatModel = chatModel;
         this.publisher = publisher;
         this.toolRegistry = toolRegistry;
         this.springAiToolAdapter = springAiToolAdapter;
         this.agentProperties = agentProperties;
         this.conversation = new Conversation(contextManager.systemPrompt());
+        this.todos = todos;
     }
 
     public Conversation conversation() {
@@ -59,6 +63,8 @@ public class Agent {
     public String run(String userMessage) {
         Instant startTime = Instant.now();
         conversation.addUserMessage(userMessage);
+        todos.reminderAfterUserMessage().ifPresent(conversation::addSystemReminder);
+
         publisher.publishEvent(new AgentEvent.TurnStarted(userMessage));
         for (int iteration = 1; iteration <= agentProperties.maxTurns(); iteration++) {
             AssistantMessage assistantMessage = askModel();
@@ -69,6 +75,7 @@ public class Agent {
                 return assistantMessage.getText();
             }
             conversation.addToolResponses(executeAll(assistantMessage));
+            todos.reminderAfterToolResults().ifPresent(conversation::addSystemReminder);
         }
         publisher.publishEvent(new AgentEvent.TurnLimitReached(agentProperties.maxTurns()));
         publisher.publishEvent(new AgentEvent.TurnFinished(Duration.between(startTime, Instant.now()), agentProperties.maxTurns()));
@@ -89,6 +96,7 @@ public class Agent {
         List<ToolResponseMessage.ToolResponse> toolResponses = new ArrayList<>();
         for (AssistantMessage.ToolCall toolCall : assistantMessage.getToolCalls()) {
             ToolResult toolResult = toolRegistry.execute(toolCall.name(), toolCall.arguments());
+            todos.countToolResult(toolCall.arguments(), toolResult);
             toolResponses.add(new ToolResponseMessage.ToolResponse(toolCall.id(), toolCall.name(), toolResult.content()));
         }
         return ToolResponseMessage.builder().responses(toolResponses).build();

@@ -14,21 +14,27 @@
 
 Проект растёт от урока к уроку: каждый урок добавляет одну подсистему. Поэтому
 часть кода **намеренно** недоделана — это следующие уроки, а не забытый код.
-Текущее состояние — после урока 6 (ветка `master`, последний коммит `les6`).
+Текущее состояние — после урока 8 (ветка `les8`).
 
 Работает сегодня:
 
 - агентский цикл «модель → инструменты → модель» с лимитом итераций (20);
-- 5 инструментов — `Read`, `Write`, `Edit`, `Glob`, `Grep` — и рабочая папка как
-  песочница для всех;
+- 7 инструментов: `Read`, `Write`, `Edit`, `Glob`, `Grep`, `Bash`, `TodoWrite`,
+  и рабочая папка как песочница для файловых инструментов;
+- разрешения: режимы `DEFAULT` / `ACCEPT_EDITS` / `BYPASS_PERMISSIONS`, правила
+  `allow`/`deny`/`ask` из `application.yaml`, `~/.harness/permissions.yaml`,
+  `.harness/permissions.yaml` и `.harness/permissions.local.yaml`, вопрос
+  человеку в консоли и запоминание ответа;
+- план работы `TodoWrite` и напоминания о нём, когда ответы инструментов
+  вытесняют план из окна модели;
 - системный промпт: статические правила + динамический контекст (окружение, git,
   `HARNESS.md`), собранный один раз на сессию;
 - события хода и HUD, подписанный на них;
 - грубая оценка размера контекста в токенах.
 
-Ещё не реализовано (следующие уроки): `Bash` и разрешения
-([`.harness/permissions.local.yaml`](.harness/permissions.local.yaml:1) — заготовка
-без кода-читателя), сжатие истории, субагенты, планировщик `TodoWrite`, MCP.
+Ещё не реализовано (следующие уроки): сжатие истории (урок 9), субагенты
+(`Task`), MCP. Строки для них в HUD уже заведены и появляются, когда появляется
+бин, а не когда дописана константа.
 
 ## 2. Стек и версии
 
@@ -51,7 +57,7 @@
 | --- | --- |
 | Поднять Ollama и скачать модель | `docker compose up -d` (нужен NVIDIA Container Toolkit) |
 | Запустить демонстрацию | `mvn spring-boot:run` (на Windows: `mvnw.cmd spring-boot:run`) |
-| Быстрые тесты (79 тестов, секунды, без сети) | `mvn test` |
+| Быстрые тесты (214 тестов, секунды, без сети) | `mvn test` |
 | Полная проверка как в CI | `mvn -B verify` — то же, что [`build.yml`](.github/workflows/build.yml:24) |
 | Только тесты на живой модели | `mvn test -Dgroups=ollama -Dexcluded.groups=` |
 | Только приёмка демо-прогона | `mvn test -Dgroups=mission -Dexcluded.groups=` |
@@ -60,10 +66,13 @@
 старте задаёт модели вопрос из кода и печатает ответ. В профиле `test` он не
 создаётся, поэтому тесты его не запускают.
 
-Рабочую папку и предел итераций задаёт [`application.yaml`](src/main/resources/application.yaml:17):
+Рабочую папку и предел итераций задаёт [`application.yaml`](src/main/resources/application.yaml:18):
 `harness.agent.workspace-root` и `harness.agent.max-turns`. Третий параметр —
 `harness.agent.personality-enabled` (по умолчанию `true`) — включает секцию
-характера в промпте.
+характера в промпте. Режим разрешений — `harness.permission.mode`
+([`application.yaml`](src/main/resources/application.yaml:30)); вопросы человеку
+читаются из stdin, поэтому `mvn spring-boot:run` и собранный jar работают, а
+фоновый запуск без консоли фактически отвечает «нет».
 
 Кириллица в консоли Windows ломается без явного UTF-8: за `spring-boot:run`
 отвечает `jvmArguments` в [`pom.xml`](pom.xml:68), за тесты — `argLine` surefire
@@ -76,11 +85,12 @@
 
 | Пакет | Ответственность | Про экран не знает |
 | --- | --- | --- |
-| [`agent`](src/main/java/ru/harness/agent/Agent.java:23) | цикл хода, история разговора, свойства, события | да |
-| [`tool`](src/main/java/ru/harness/tool/Tool.java:7) | контракт инструментов, реестр, песочница, кэш прочитанного, адаптер под Spring AI | да |
-| [`tool.impl`](src/main/java/ru/harness/tool/impl/FileReadTool.java:18) | пять конкретных инструментов и список игнорируемых папок | да |
-| [`context`](src/main/java/ru/harness/context/ContextManager.java:23) | сборка системного промпта: статика, окружение, git, `HARNESS.md`, оценка токенов | да |
-| [`hud`](src/main/java/ru/harness/hud/Hud.java:20) | представление: что показать (`Hud`) и как выглядит (`MachineViewPrinter`) | это и есть экран |
+| [`agent`](src/main/java/ru/harness/agent/Agent.java:25) | цикл хода, история разговора, свойства, события | да |
+| [`tool`](src/main/java/ru/harness/tool/Tool.java:14) | контракт инструментов, реестр, песочница, кэш прочитанного, план `TodoStore`, адаптер под Spring AI | да |
+| [`tool.impl`](src/main/java/ru/harness/tool/impl/FileReadTool.java:20) | семь конкретных инструментов и список игнорируемых папок | да |
+| [`permission`](src/main/java/ru/harness/permission/PermissionGate.java:10) | правила, режимы, проверка путей и команд, вопрос человеку | да |
+| [`context`](src/main/java/ru/harness/context/ContextManager.java:24) | сборка системного промпта: статика, окружение, git, `HARNESS.md`, оценка токенов | да |
+| [`hud`](src/main/java/ru/harness/hud/Hud.java:21) | представление: что показать (`Hud`) и как выглядит (`MachineViewPrinter`) | это и есть экран |
 | [`demo`](src/main/java/ru/harness/demo/TargetPractice.java:7) | мишень для занятий — её правит агент на демонстрации | — |
 
 ### 4.2 Зависимости
@@ -92,6 +102,7 @@ flowchart TD
     Agent --> ToolRegistry
     Agent --> SpringAiToolAdapter
     Agent --> ContextManager
+    Agent --> TodoStore
     Agent --> AgentEvent
     Agent --> ChatModel
     ContextManager --> GitStatusProvider
@@ -100,59 +111,102 @@ flowchart TD
     SystemPromptBuilder --> ToolRegistry
     ToolRegistry --> Tool
     ToolRegistry --> ToolContext
+    ToolRegistry --> PermissionGate
     ToolRegistry --> FileStateCache
     ToolRegistry --> AgentEvent
-    SpringAiToolAdapter --> ToolRegistry
+    ToolContext --> FileStateCache
+    ToolContext --> OrdersKeeper
+    ToolContext --> TodoStore
+    PermissionGate --> PermissionEvaluator
+    PermissionGate --> PermissionPrompt
+    PermissionGate --> AgentEvent
+    PermissionEvaluator --> OrdersKeeper
+    OrdersKeeper --> OrdersCollector
+    OrdersKeeper --> WorkspaceGuard
+    OrdersCollector --> PermissionProperties
+    OrdersCollector --> WorkspaceGuard
+    ConsolePermissionPrompt -.-> PermissionPrompt
+    PathInspector --> WorkspaceGuard
+    CommandInspector --> ToolPermissionContext
+    BashTool --> CommandInspector
+    BashTool --> PathInspector
     FileReadTool --> WorkspaceGuard
     FileEditTool --> WorkspaceGuard
     FileWriteTool --> WorkspaceGuard
     GlobTool --> WorkspaceGuard
     GrepTool --> WorkspaceGuard
-    WorkspaceGuard --> AgentProperties
+    TodoWriteTool --> TodoStore
+    TodoWriteTool --> AgentEvent
     Hud --> Agent
     Hud --> MachineViewPrinter
     Hud --> AgentEvent
     Hud --> TokenEstimator
     Hud --> Tool
+    Hud --> PermissionEvaluator
 ```
 
-Два правила, которые стоит держать в голове:
+Три правила, которые стоит держать в голове:
 
 - **`hud` — лист.** Пакет может импортировать ядро, ядро `hud` — никогда.
   Убрать `hud` целиком — агент продолжит работать; это и есть проверка границы.
 - **`agent` ↔ `context` — цикл, он осознанный.** Причина одна:
   [`AgentProperties`](src/main/java/ru/harness/agent/AgentProperties.java:7) —
   общий конфиг, который читают и цикл, и сборка промпта. Цикл не расширять.
+- **`tool` ↔ `permission` — второй цикл, он структурный.** Контракт
+  [`Tool`](src/main/java/ru/harness/tool/Tool.java:54) объявляет
+  `checkPermissions`, а инспекторы разрешений читают аргументы инструментов и
+  [`WorkspaceGuard`](src/main/java/ru/harness/tool/WorkspaceGuard.java:13).
+  Разрывать его ради «красивой» схемы не нужно: это одна предметная область —
+  «что инструменту позволено».
 
 ### 4.3 Точки входа
 
 | Что | Где | Зачем |
 | --- | --- | --- |
 | Старт приложения | [`AiHarnessApplication`](src/main/java/ru/harness/AiHarnessApplication.java:7) | `@SpringBootApplication` + `@ConfigurationPropertiesScan` |
-| Демонстрация | [`DemoRunner.run`](src/main/java/ru/harness/DemoRunner.java:22) | задаёт вопрос из кода; профиль `!test` |
-| Один ход | [`Agent.run`](src/main/java/ru/harness/agent/Agent.java:59) | добавляет сообщение, крутит цикл, возвращает текст |
-| Единственный вызов инструмента | [`ToolRegistry.execute`](src/main/java/ru/harness/tool/ToolRegistry.java:46) | разбор JSON, вызов, события, с preview для HUD |
-| Единственный законный путь из строки | [`WorkspaceGuard.resolve`](src/main/java/ru/harness/tool/WorkspaceGuard.java:22) | нормализация, проверка корня и симлинков |
+| Демонстрация | [`DemoRunner.run`](src/main/java/ru/harness/DemoRunner.java:29) | задаёт вопрос из кода; профиль `!test` |
+| Один ход | [`Agent.run`](src/main/java/ru/harness/agent/Agent.java:63) | добавляет сообщение, крутит цикл, возвращает текст |
+| Единственный вызов инструмента | [`ToolRegistry.execute`](src/main/java/ru/harness/tool/ToolRegistry.java:51) | разбор JSON, проверка входа, разрешения, события, preview для HUD |
+| Единственное место вопроса человеку | [`PermissionGate.authorize`](src/main/java/ru/harness/permission/PermissionGate.java:22) | `ASK` превращается в консольный диалог |
+| Единственный законный путь из строки | [`WorkspaceGuard.resolve`](src/main/java/ru/harness/tool/WorkspaceGuard.java:25) | нормализация и проверка симлинков |
 | Сборка промпта | [`ContextManager.systemPrompt`](src/main/java/ru/harness/context/ContextManager.java:40) | один раз на сессию, дальше кэш |
 
 ### 4.4 Один ход по шагам
 
-1. [`Agent.run`](src/main/java/ru/harness/agent/Agent.java:59) кладёт `UserMessage`
+1. [`Agent.run`](src/main/java/ru/harness/agent/Agent.java:63) кладёт `UserMessage`
    в [`Conversation`](src/main/java/ru/harness/agent/Conversation.java:15) и
-   публикует `TurnStarted`.
+   публикует `TurnStarted`. Если плана ещё нет, [`TodoStore`](src/main/java/ru/harness/tool/TodoStore.java:11)
+   добавляет мягкое напоминание о `TodoWrite` служебной врезкой.
 2. Каждая итерация: `askModel()` собирает `Prompt` из
-   [`Conversation.toPromptMessages()`](src/main/java/ru/harness/agent/Conversation.java:33)
-   (системное сообщение всегда первым) и `toolOptions()` — описания всех
+   [`Conversation.toPromptMessages()`](src/main/java/ru/harness/agent/Conversation.java:41)
+   (системное сообщение всегда первым) и `toolOptions()` — описания **доступных**
    инструментов как `ToolCallback`.
 3. Ответ модели кладётся в историю, публикуется `AgentSpoke`.
 4. Нет `toolCalls` → `TurnFinished`, текст возвращается вызывающему.
-5. Есть `toolCalls` → на каждый вызов `ToolRegistry.execute`,
-   ответы собираются в `ToolResponseMessage` **с тем же `id`** (за один ход их
-   может быть несколько) → в историю → следующая итерация.
+5. Есть `toolCalls` → на каждый вызов `ToolRegistry.execute`, ответы собираются
+   в `ToolResponseMessage` **с тем же `id`** → в историю → следующая итерация.
+   `TodoStore` считает, сколько текста прошло мимо плана, и при необходимости
+   вставляет напоминание.
 6. Итерации кончились → `TurnLimitReached`, `TurnFinished` и текст
    «Достигнут предел в N итераций — задача не завершена».
 
-### 4.5 Граница со Spring AI — что делает библиотека, а что мы
+### 4.5 Внутри одного вызова инструмента
+
+[`ToolRegistry.execute`](src/main/java/ru/harness/tool/ToolRegistry.java:51)
+делает по порядку:
+
+1. находит инструмент по имени; неизвестное имя — `ToolResult.error` со списком
+   доступных;
+2. публикует `ToolCallStarted` с человекочитаемым описанием вызова;
+3. разбирает JSON в `inputType()`; не разобрал — ошибка, а не исключение;
+4. `tool.validateInput` — отказ до вопроса человеку (например, `Bash` просит
+   писать текст через `Write`, а не через `echo > file`);
+5. `permissionGate.authorize` — правило, режим, инспектор путей/команд,
+   при `ASK` — вопрос в консоли;
+6. `tool.call` внутри `try`: исключение превращается в `ToolResult.error`;
+7. публикует `ToolCallFinished` с `error`, коротким preview и длительностью.
+
+### 4.6 Граница со Spring AI — что делает библиотека, а что мы
 
 Это главный стык проекта; при правках полезно понимать, где чей код.
 
@@ -165,39 +219,43 @@ flowchart TD
 - описание инструмента для модели: `ToolDefinition` (имя, описание, JSON-схема)
   и `ToolCallback`;
 - генерацию JSON-схемы из `record` (`JsonSchemaGenerator` в
-  [`Tool.inputSchema`](src/main/java/ru/harness/tool/Tool.java:16)) и разбор
-  аргументов (`JsonHelper` в [`ToolRegistry.invoke`](src/main/java/ru/harness/tool/ToolRegistry.java:59)).
+  [`Tool.inputSchema`](src/main/java/ru/harness/tool/Tool.java:36)) и разбор
+  аргументов (`JsonHelper` в [`ToolRegistry.invoke`](src/main/java/ru/harness/tool/ToolRegistry.java:64)).
 
 **Делаем сами** (и это не дублирование библиотеки, а то, чего в ней нет):
 
 - **цикл.** В 2.0 встроенного цикла нет: `ChatModel.call()` только возвращает
   намерение вызвать инструмент. На этом факте стоит весь проект; проверяется
   живым [`ToolExecutionProbeTest`](src/test/java/ru/harness/probe/ToolExecutionProbeTest.java:39);
-- **исполнение.** [`ToolRegistry`](src/main/java/ru/harness/tool/ToolRegistry.java:15) —
+- **исполнение.** [`ToolRegistry`](src/main/java/ru/harness/tool/ToolRegistry.java:18) —
   единственное место вызова `Tool.call`; только здесь появляются события,
-  кэш прочитанного и одна точка для будущих разрешений;
+  кэш прочитанного, проверка входа и разрешения;
+- **разрешения.** [`permission`](src/main/java/ru/harness/permission/PermissionGate.java:10) —
+  своя модель правил, которой в Spring AI нет;
 - **адаптер.** [`SpringAiToolAdapter`](src/main/java/ru/harness/tool/SpringAiToolAdapter.java:19)
   отдаёт модели только описание, а `ToolCallback.call` намеренно бросает
   `IllegalStateException` ([строка 38](src/main/java/ru/harness/tool/SpringAiToolAdapter.java:38)):
   библиотека физически не может исполнить инструмент в обход реестра;
 - **история** (`Conversation`), **промпт** (`SystemPromptBuilder` +
-  `ContextManager`), **допуск** (`WorkspaceGuard`, `FileStateCache`).
+  `ContextManager`), **допуск** (`WorkspaceGuard`, `FileStateCache`),
+  **план** (`TodoStore`).
 
 **Следствия для правок:** инструмент регистрируется только как бин
 `Tool<?>` и попадает в `List<Tool<?>>`; `@Tool`-аннотированные бины,
 `ToolCallbacks.from(...)` и любые флаги «пусть Spring AI сам вызовет» в проект
 не возвращаем.
 
-### 4.6 Из чего складывается системный промпт
+### 4.7 Из чего складывается системный промпт
 
 [`ContextManager`](src/main/java/ru/harness/context/ContextManager.java:40)
 собирает и кэширует промпт на сессию. Кэш здесь не про скорость: промпт уезжает
 в модель **каждый** запрос, и если он меняется от хода к ходу — плывёт поведение.
 
 Статика ([`SystemPromptBuilder.build`](src/main/java/ru/harness/context/SystemPromptBuilder.java:22)),
-по порядку: `identity` → `Doing tasks` → `Executing actions with care` →
-`Using your tools` (число инструментов + инвентарь по строке на инструмент) →
-`Tone and style` → `Manner of speech` (если включён характер).
+по порядку: `identity` → `System` → `Doing tasks` →
+`Executing actions with care` → `Using your tools` (число доступных
+инструментов + инвентарь по строке на инструмент) → `Tone and style` →
+`Manner of speech` (если включён характер).
 
 Динамика ([`dynamicContext`](src/main/java/ru/harness/context/ContextManager.java:47)):
 
@@ -216,34 +274,88 @@ flowchart TD
 запрещает их перепроверять («Do not search the project to rediscover where you
 are»). Обратная сторона — регрессия урока 6:
 [`ContextUsageOllamaTest`](src/test/java/ru/harness/agent/ContextUsageOllamaTest.java:34)
-падает, если агент на вопрос «на какой мы ветке» полез в инструменты.
+падает, если агент на вопрос «на какой мы ветке» полез в инструменты. Тот же
+мотив у отказа `Bash` на `git branch`: ответ уже есть в промпте.
 
-### 4.7 Инструменты
+### 4.8 Инструменты
 
 | Имя для модели | Класс | Только чтение | Вход | Пределы |
 | --- | --- | --- | --- | --- |
-| `Read` | [`FileReadTool`](src/main/java/ru/harness/tool/impl/FileReadTool.java:18) | да | `filePath`, `offset`, `limit` | 2000 строк, строка — 2000 символов, формат `cat -n` |
+| `Read` | [`FileReadTool`](src/main/java/ru/harness/tool/impl/FileReadTool.java:20) | да | `filePath`, `offset`, `limit` | 2000 строк, строка — 2000 символов, формат `cat -n` |
 | `Glob` | [`GlobTool`](src/main/java/ru/harness/tool/impl/GlobTool.java:22) | да | `pattern`, `path` | 100 результатов, свежие первыми |
 | `Grep` | [`GrepTool`](src/main/java/ru/harness/tool/impl/GrepTool.java:23) | да | `pattern`, `path`, `glob`, `outputMode`, `ignoreCase` | 100 совпадений, режимы `FILES_WITH_MATCHES`/`CONTENT`/`COUNT` |
 | `Write` | [`FileWriteTool`](src/main/java/ru/harness/tool/impl/FileWriteTool.java:15) | нет | `filePath`, `content` | создаёт папки; поверх существующего — только после `Read` |
 | `Edit` | [`FileEditTool`](src/main/java/ru/harness/tool/impl/FileEditTool.java:16) | нет | `filePath`, `oldString`, `newString`, `replaceAll` | точное совпадение, уникальность, нормализация LF/CRLF |
+| `Bash` | [`BashTool`](src/main/java/ru/harness/tool/impl/BashTool.java:37) | нет | `command`, `description`, `timeoutSeconds` | 120 с по умолчанию, максимум 600; последние 8000 символов вывода |
+| `TodoWrite` | [`TodoWriteTool`](src/main/java/ru/harness/tool/impl/TodoWriteTool.java:21) | да (меняет только память) | `todos` (полный список) | список заменяется целиком; ровно один `IN_PROGRESS` — требование к модели, не проверка |
 
-Общее у всех: путь разворачивается через `WorkspaceGuard`, ошибка возвращается
-как `ToolResult.error`, а не исключением; `Glob`/`Grep` не заходят в папки из
-[`Ignored`](src/main/java/ru/harness/tool/impl/Ignored.java:11) (`.git`, `target`,
-`build`, `node_modules`, `.idea`, `.mvn`, `ollama`) — не из секретности, а чтобы
-свежие артефакты сборки не вытесняли из выдачи исходники.
+У файловых инструментов путь разворачивается через `WorkspaceGuard`, ошибка
+возвращается как `ToolResult.error`, а не исключением; `Glob`/`Grep` не заходят
+в папки из [`Ignored`](src/main/java/ru/harness/tool/impl/Ignored.java:11)
+(`.git`, `target`, `build`, `node_modules`, `.idea`, `.mvn`, `ollama`) — не из
+секретности, а чтобы свежие артефакты сборки не вытесняли из выдачи исходники.
 
-**Новый инструмент** — это бин, реализующий [`Tool`](src/main/java/ru/harness/tool/Tool.java:7):
+**`Bash` — особый случай.** Команда пишется во временный `.cmd`/`.sh` (иначе
+кавычки доедут испорченными), запускается в корне рабочей папки, stdout и stderr
+слиты, вывод читается в отдельном потоке, дерево процессов убивается по
+таймауту. `Bash` намеренно не пишет текст в файлы и не создаёт каталоги — это
+работа `Write`; отказ приходит модели с подсказкой, что вызвать. `Bash` также не
+отвечает на вопрос «на какой мы ветке»: ответ уже в промпте. Всё это —
+поведенческие ограничения, а не песочница: пути в аргументах произвольной
+команды не инспектируются (см. 4.9), поэтому последняя линия защиты — человек.
+
+**Новый инструмент** — это бин, реализующий [`Tool`](src/main/java/ru/harness/tool/Tool.java:14):
 `name()` (имя протокола, совпадает с `BodyPart` и тестами), `description()`
 (первая строка едет в промпт, остальное — модели в схеме), `inputType()` —
 `record` с `@ToolParam`, `call()`. Реестр подберёт бин сам, `BodyPart` без записи
 покажет его как `НЕОПОЗНАННЫЙ МОДУЛЬ`.
 
-### 4.8 События и HUD
+### 4.9 Разрешения
 
-События — [`AgentEvent`](src/main/java/ru/harness/agent/event/AgentEvent.java:8),
-`sealed interface` с шестью записями:
+Подсистема отвечает на один вопрос: можно ли выполнить **этот** вызов **этого**
+инструмента **сейчас**. Слои идут по порядку:
+
+1. [`OrdersCollector`](src/main/java/ru/harness/permission/OrdersCollector.java:20)
+   читает `allow`/`deny`/`ask`/`mode`/`additional-directories` из
+   `application.yaml`, `~/.harness/permissions.yaml`, `.harness/permissions.yaml`
+   и `.harness/permissions.local.yaml`; правила накапливаются, `DENY` любого
+   источника сильнее `ALLOW` любого другого;
+2. [`PermissionEvaluator`](src/main/java/ru/harness/permission/PermissionEvaluator.java:39)
+   проверяет правило на весь инструмент и режим;
+3. сам инструмент возвращает своё решение из `checkPermissions`; файловые
+   инструменты зовут [`PathInspector`](src/main/java/ru/harness/permission/PathInspector.java:23),
+   `Bash` — [`CommandInspector`](src/main/java/ru/harness/permission/CommandInspector.java:15);
+4. [`PermissionGate`](src/main/java/ru/harness/permission/PermissionGate.java:22)
+   на `ASK` публикует событие и спрашивает человека: `y` — один раз, `a` —
+   запомнить, `n`/пустой ввод — отказ;
+5. [`OrdersKeeper`](src/main/java/ru/harness/permission/OrdersKeeper.java:9)
+   применяет согласие в память сессии или дописывает правило в
+   `.harness/permissions.local.yaml` (файл в `.gitignore`).
+
+Правило — это `Tool` или `Tool(шаблон)`: `Bash(git status)`, `Edit(src/**)`,
+`Read(.env)`, `Bash(mvn test)`. Шаблон пути абсолютный (`//C:/.../**`) или
+относительный; шаблон команды — точная строка либо префикс с `*`.
+
+Режимы: `DEFAULT` — спрашивать всё, что не разрешено; `ACCEPT_EDITS` — правки
+`Edit`/`Write` внутри рабочей области без вопроса; `BYPASS_PERMISSIONS` —
+пропускать обычные вопросы, но `DENY` и `askAlways` остаются.
+
+**Границы, которые надо знать:**
+
+- `PathInspector` проверяет пути `Read`/`Write`/`Edit`/`Glob`/`Grep` и пути
+  аргументов `Bash` только для простого просмотра каталога;
+- произвольная команда `Bash` **не** разбирается на пути: `cat ..\..\secret`
+  не проходит через `WorkspaceGuard`, его останавливает только вопрос человеку
+  или правило;
+- `CommandInspector` — учебный разбор простых команд, а не парсер shell: всё,
+  что он не понимает (`;`, `|`, `>`, подстановки), уходит в `ASK`;
+- `Bash` в режиме `BYPASS_PERMISSIONS` способен изменить что угодно за пределами
+  рабочей папки. Это осознанный компромисс урока, а не гарантия песочницы.
+
+### 4.10 События и HUD
+
+События — [`AgentEvent`](src/main/java/ru/harness/agent/event/AgentEvent.java:11),
+`sealed interface` с девятью записями:
 
 | Событие | Когда | Поля |
 | --- | --- | --- |
@@ -253,33 +365,42 @@ are»). Обратная сторона — регрессия урока 6:
 | `ToolCallFinished` | после вызова | имя, `error`, preview, длительность |
 | `TurnLimitReached` | итерации кончились | лимит |
 | `TurnFinished` | любой конец хода | длительность, число итераций |
+| `PermissionRequested` | перед вопросом человеку | имя, цель, причина |
+| `PermissionResolved` | после ответа | имя, разрешено или нет |
+| `TodosUpdated` | `TodoWrite` заменил план | список задач |
 
-HUD ([`Hud`](src/main/java/ru/harness/hud/Hud.java:20)) — `@Component`,
+HUD ([`Hud`](src/main/java/ru/harness/hud/Hud.java:21)) — `@Component`,
 подписанный на события и на `ApplicationStartedEvent`: boot-лог подсистем,
 панель контекста перед каждым ходом (системный промпт + история + оценка
-токенов), «ЦЕЛЬ ОБНАРУЖЕНА / АНАЛИЗ ЗАВЕРШЁН / ПРОМАХ», итог хода.
+токенов), «ЦЕЛЬ ОБНАРУЖЕНА / АНАЛИЗ ЗАВЕРШЁН / ПРОМАХ», вопрос разрешения,
+список целей из плана и итог хода. Инструменты, которые не только читают,
+показываются в boot-логе как `LOCKED`, пока режим не снял вопрос.
+
 Разделение: **что показать** решает `Hud`, **как выглядит** —
-[`MachineViewPrinter`](src/main/java/ru/harness/hud/MachineViewPrinter.java:34)
+[`MachineViewPrinter`](src/main/java/ru/harness/hud/MachineViewPrinter.java:37)
 (единственное место, где живут `Ansi` и `PrintStream`).
 
 Связь «имя инструмента → часть тела Терминатора» — только в
 [`BodyPart`](src/main/java/ru/harness/hud/BodyPart.java:40): `Read`/`Grep` —
-оптические сенсоры, `Glob` — шасси, `Edit`/`Write` — манипуляторы. Части без
-инструментов объявлены заранее (`ARMAMENT` → `Bash`, `TACTICAL_PROCESSOR` →
-`TodoWrite`, `REINFORCEMENTS` → `Task`): строка в boot-логе появляется, когда
-появляется бин, а не когда дописана константа. Один инструмент, заявленный
-двумя частями, роняет старт приложения.
+оптические сенсоры, `Glob` — шасси, `Edit`/`Write` — манипуляторы, `Bash` —
+вооружение, `TodoWrite` — тактический процессор. Части без инструментов
+объявлены заранее (`REINFORCEMENTS` → `Task`): строка в boot-логе появляется,
+когда появляется бин, а не когда дописана константа. Один инструмент,
+заявленный двумя частями, роняет старт приложения.
 
 ## 5. Тесты
 
-Быстрый контур — 79 тестов, без сети и живой модели:
+Быстрый контур — 214 тестов, без сети и живой модели:
 
 | Что проверяется | Где |
 | --- | --- |
 | цикл: вызов инструмента, несколько вызовов за ход, лимит, ошибки | [`AgentLoopTest`](src/test/java/ru/harness/agent/AgentLoopTest.java:26) |
 | возврат текста, память между ходами, порядок сообщений | `AgentTest`, `ConversationTest` |
 | сборка промпта, кэш, секции контекста | [`ContextManagerTest`](src/test/java/ru/harness/context/ContextManagerTest.java:20), `ContextSourcesTest`, `SystemPromptBuilderTest` |
-| инструменты: успех, отказы, пределы, песочница | `FileReadToolTest`, `FileWriteToolTest`, `FileEditToolTest`, `GlobToolTest`, `GrepToolTest` |
+| инструменты: успех, отказы, пределы, песочница | `FileReadToolTest`, `FileWriteToolTest`, `FileEditToolTest`, `GlobToolTest`, `GrepToolTest`, `BashToolTest` |
+| `Bash` не пишет текст в файлы | [`BashFileWriteTest`](src/test/java/ru/harness/tool/impl/BashFileWriteTest.java:1) |
+| план: замена списка, одно `IN_PROGRESS`, напоминания | [`TodoWriteToolTest`](src/test/java/ru/harness/tool/impl/TodoWriteToolTest.java:1), [`PlanReminderTest`](src/test/java/ru/harness/tool/PlanReminderTest.java:1) |
+| правила, режимы, пути, команды, диалог | `PermissionGateTest`, `PermissionEvaluatorTest`, `PathInspectorTest`, `OrdersKeeperTest`, `ConsolePermissionPromptTest` |
 | «править только прочитанное» | [`FileStateCacheTest`](src/test/java/ru/harness/tool/FileStateCacheTest.java:12) |
 | разметка HUD | [`HudTest`](src/test/java/ru/harness/hud/HudTest.java:19) |
 
@@ -290,11 +411,14 @@ HUD ([`Hud`](src/main/java/ru/harness/hud/Hud.java:20)) — `@Component`,
   Цикл становится обычным кодом и проверяется за миллисекунды;
 - [`TestAgents`](src/test/java/ru/harness/agent/TestAgents.java:18) собирает
   агента руками, без Spring-контекста, с настоящим `ContextManager`;
-- файловые тесты работают на `@TempDir`, а не на моках файловой системы.
+- файловые тесты работают на `@TempDir`, а не на моках файловой системы;
+- [`TestPermissionConfig`](src/test/java/ru/harness/TestPermissionConfig.java:1)
+  подменяет консольный диалог, чтобы разрешения не ждали stdin.
 
 Тесты с тегами (исключены в [`pom.xml`](pom.xml:21), `excluded.groups`):
-`ollama` — живая модель, `mission` — приёмка демо-прогона
-([`TargetPracticeMissionTest`](src/test/java/ru/harness/demo/TargetPracticeMissionTest.java:29)),
+`ollama` — живая модель (`AgentOllamaTest`, `ContextUsageOllamaTest`,
+`BashMissionOllamaTest`, `ToolExecutionProbeTest`), `mission` — приёмка
+демо-прогона ([`TargetPracticeMissionTest`](src/test/java/ru/harness/demo/TargetPracticeMissionTest.java:29)),
 `mcp` — зарезервирован. Имена тестов — по-русски, как предложения о поведении.
 
 ## 6. Правила и границы
@@ -305,25 +429,35 @@ HUD ([`Hud`](src/main/java/ru/harness/hud/Hud.java:20)) — `@Component`,
   [`ToolResult.error(...)`](src/main/java/ru/harness/tool/ToolResult.java:11)
   с текстом, по которому модели видно, что делать дальше. Исключение внутри
   `call` реестр поймает, но модель получит бесполезное сообщение.
-- **Путь от модели проходит через [`WorkspaceGuard`](src/main/java/ru/harness/tool/WorkspaceGuard.java:11).**
+- **Путь от модели проходит через [`WorkspaceGuard`](src/main/java/ru/harness/tool/WorkspaceGuard.java:13).**
   Наружу рабочей папки не ходим ни по абсолютному пути, ни через `..`, ни через
-  симлинк. Из строки в `Path` — только `resolve()`.
+  симлинк. Из строки в `Path` — только `resolve()`. Исключение — произвольная
+  команда `Bash`: её пути разрешениями не инспектируются, это известная граница.
 - **Править файл можно только после его чтения** — за этим следит
   [`FileStateCache.whyCannotWrite`](src/main/java/ru/harness/tool/FileStateCache.java:36).
   Файл изменился после чтения — тоже отказ: сначала `Read`.
+- **Разрешение — не украшение.** Новый инструмент, меняющий состояние, должен
+  либо вернуть `ASK` из `checkPermissions`, либо явно разрешить себя только
+  для чтения. Инструмент, который можно вызвать в обход `ToolRegistry`, —
+  ошибка дизайна.
+- **`DENY` сильнее `ALLOW` и режима.** `askAlways` нельзя снять ни
+  `BYPASS_PERMISSIONS`, ни разрешением на весь инструмент. Меняя порядок в
+  [`PermissionEvaluator`](src/main/java/ru/harness/permission/PermissionEvaluator.java:39),
+  сначала прочитать тесты.
 - **Никакого deprecated API Spring AI 1.x.** Компилятор настроен на
   `-Xlint:deprecation` ([`pom.xml`](pom.xml:80)), предупреждения не игнорируем.
 - **`hud` — только представление.** Ядро про него не знает и импортировать не
-  должно. «Что показать» — [`Hud`](src/main/java/ru/harness/hud/Hud.java:20),
-  «как выглядит» — [`MachineViewPrinter`](src/main/java/ru/harness/hud/MachineViewPrinter.java:34).
+  должно. «Что показать» — [`Hud`](src/main/java/ru/harness/hud/Hud.java:21),
+  «как выглядит» — [`MachineViewPrinter`](src/main/java/ru/harness/hud/MachineViewPrinter.java:37).
 - **Ядро называет себя техническими именами.** Связь «имя инструмента → часть
   тела» живёт в одном месте — [`BodyPart`](src/main/java/ru/harness/hud/BodyPart.java:40).
-- **Инструменты исполняет [`ToolRegistry`](src/main/java/ru/harness/tool/ToolRegistry.java:15),
+- **Инструменты исполняет [`ToolRegistry`](src/main/java/ru/harness/tool/ToolRegistry.java:18),
   а не Spring AI.** [`SpringAiToolAdapter`](src/main/java/ru/harness/tool/SpringAiToolAdapter.java:19)
   отдаёт модели только описание, на вызов бросает исключение.
 - **Промпт не меняется по ходу разговора.** Динамический контекст собирается до
   первого вопроса и кэшируется; «уточнить знание» — это новый инструмент или
-  новый ход, а не пересборка промпта.
+  новый ход, а не пересборка промпта. Служебные врезки (`<system-reminder>`)
+  живут в истории, а не в системном сообщении.
 - **Умолчания вместо падений.** Нет `.git`, нет `HARNESS.md`, нет git в PATH —
   секции просто отсутствуют; агент работает как раньше.
 
@@ -338,6 +472,8 @@ HUD ([`Hud`](src/main/java/ru/harness/hud/Hud.java:20)) — `@Component`,
 - Не переносить исполнение инструментов в Spring AI и не «оптимизировать»
   адаптер в рабочий `ToolCallback`.
 - Не менять `workspace-root` на `/` или домашнюю папку «чтобы удобнее было».
+- Не наращивать регулярки `BashTool` под каждую новую форму команды: непонятная
+  команда должна уходить в `ASK`, а не в новый паттерн и новый тест.
 
 ## 8. Конвенции кода
 
@@ -353,21 +489,18 @@ HUD ([`Hud`](src/main/java/ru/harness/hud/Hud.java:20)) — `@Component`,
   шаг: «файл не был прочитан. Прочитай его инструментом Read и повтори правку»,
   а не «forbidden».
 
-## 9. Известные расхождения в документации
+## 9. Известные расхождения и долги
 
 Код — источник истины; эти места уже разъехались и ждут правки:
 
 | Что | Где | Расхождение |
 | --- | --- | --- |
-| «единственный реализованный инструмент `Read`» | [`README.md`](README.md:11) | реально пять инструментов |
-| порт Ollama `11431` | [`HARNESS.md`](HARNESS.md:4) | в коде и `docker-compose` — `11432`; `HARNESS.md` уезжает в системный промпт, то есть это ошибка в знаниях агента |
-| «Maven в PATH нет, только обёртка» | [`HARNESS.md`](HARNESS.md:13) | на машине `mvn` есть, а `mvnw` в `.gitignore` |
-| «wrapper в репозиторий не кладём» | [`README.md`](README.md:17) | верно, но файлы лежат в рабочей папке |
-| приёмка ждёт `com.harness.*` | [`TargetPracticeMissionTest`](src/test/java/ru/harness/demo/TargetPracticeMissionTest.java:36) | пакеты — `ru.harness`; тест упадёт даже на верной правке |
-| приёмка ждёт класс `SourceLocation` | [`TargetPracticeMissionTest`](src/test/java/ru/harness/demo/TargetPracticeMissionTest.java:51) | javadoc мишени обещает `String packageOf` |
-| `target/surefire-reports/ru.harness.permission.*` | `target/` | артефакты сборки другой ветки (Bash, разрешения); `mvn clean` их уберёт |
-| закомментированный `Hud.onAgentSpokeEvent` | [`Hud`](src/main/java/ru/harness/hud/Hud.java:66) | мёртвый код, при включении бросает `RuntimeException` |
-| «за этим следит тест» про `Ansi` в `Hud` | [`MachineViewPrinter`](src/main/java/ru/harness/hud/MachineViewPrinter.java:27) | теста нет — либо он, либо формулировка |
+| закомментированный `Hud.onAgentSpokeEvent` | [`Hud`](src/main/java/ru/harness/hud/Hud.java:121) | мёртвый код, при включении бросает `RuntimeException` |
+| «за вторым следит тест» про `Ansi` в `Hud` | [`MachineViewPrinter`](src/main/java/ru/harness/hud/MachineViewPrinter.java:30) | теста нет — либо он, либо формулировка |
+| `TodoWrite` не проверяет `activeForm` и число `IN_PROGRESS` | [`TodoWriteTool`](src/main/java/ru/harness/tool/impl/TodoWriteTool.java:98) | пустой `activeForm` пройдёт валидацию и покажется в HUD пустой строкой; несколько `IN_PROGRESS` не отвергаются |
+| `FileEditTool` нормализует все окончания строк файла | [`FileEditTool`](src/main/java/ru/harness/tool/impl/FileEditTool.java:93) | файл со смешанными LF/CRLF после правки станет однородным |
+| `harness.agent` записан в YAML плоско | [`application.yaml`](src/main/resources/application.yaml:18) | рядом с вложенным `harness.permission` это ловушка для следующей правки |
+| длина окна для напоминаний берётся из свойства Ollama | [`TodoStore`](src/main/java/ru/harness/tool/TodoStore.java:18) | `spring.ai.ollama.chat.num-ctx` — параметр провайдера, а не агента |
 
 ## 10. Чек-лист перед сдачей
 
@@ -375,6 +508,8 @@ HUD ([`Hud`](src/main/java/ru/harness/hud/Hud.java:20)) — `@Component`,
 - [ ] Новых зависимостей и «абстракций на будущее» нет.
 - [ ] Инструмент на любую неудачу отвечает `ToolResult.error` с подсказкой.
 - [ ] Все пути — через `WorkspaceGuard`; правка — после `Read`.
+- [ ] Инструмент, меняющий состояние, возвращает `ASK` из `checkPermissions`
+  или явно объясняет, почему нет.
 - [ ] `agent`/`tool`/`context` не импортируют `hud`; цвета и метафоры — только в `hud`.
 - [ ] Имя нового инструмента совпадает с тем, что ждут `BodyPart` и тесты, а сам
   инструмент виден в boot-логе (не `НЕОПОЗНАННЫЙ МОДУЛЬ`).

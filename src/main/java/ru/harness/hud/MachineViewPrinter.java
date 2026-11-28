@@ -12,6 +12,9 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
+import ru.harness.tool.TodoItem;
+import ru.harness.tool.TodoStatus;
+
 import static java.util.stream.Collectors.joining;
 import static ru.harness.hud.LanguageUtils.plural;
 
@@ -104,6 +107,32 @@ public class MachineViewPrinter {
         String label = part.displayName() + " ";
         String dots = ".".repeat(Math.max(1, LABEL_WIDTH - label.length()));
         print(Ansi.bold(Ansi.brightRed("> " + label + dots + " ARMED")));
+    }
+
+    /**
+     * План: заголовок со счётом и по строке на задачу. Задача в работе горит ярко.
+     */
+    void showTodos(List<TodoItem> todos) {
+        if (todos.isEmpty()) {
+            print(Ansi.dim("> СПИСОК ЦЕЛЕЙ ПУСТ"));
+            return;
+        }
+        long done = todos.stream().filter(todo -> todo.status() == TodoStatus.COMPLETED).count();
+        List<String> block = new ArrayList<>();
+        block.add(Ansi.bold(Ansi.brightRed("> СПИСОК ЦЕЛЕЙ · %d из %d".formatted(done, todos.size()))));
+        for (TodoItem todo : todos) {
+            String line = "    %s %s".formatted(marker(todo.status()), todo.label());
+            block.add(todo.status() == TodoStatus.IN_PROGRESS ? Ansi.brightRed(line) : Ansi.dim(line));
+        }
+        print(block);
+    }
+
+    private static String marker(TodoStatus status) {
+        return switch (status) {
+            case PENDING -> "[ ]";
+            case IN_PROGRESS -> "[»]";
+            case COMPLETED -> "[x]";
+        };
     }
 
     /**

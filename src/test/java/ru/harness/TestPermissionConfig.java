@@ -13,6 +13,7 @@ import ru.harness.permission.PermissionPrompt;
 import ru.harness.permission.PermissionProperties;
 import ru.harness.permission.PermissionSource;
 import ru.harness.tool.FileStateCache;
+import ru.harness.tool.TodoStore;
 import ru.harness.tool.Tool;
 import ru.harness.tool.ToolContext;
 import ru.harness.tool.ToolRegistry;
@@ -46,21 +47,30 @@ public class TestPermissionConfig {
     }
 
     public static ToolContext context(FileStateCache cache) {
+        return context(cache, new TodoStore(16_384));
+    }
+
+    public static ToolContext context(FileStateCache cache, TodoStore todos) {
         var guard = new WorkspaceGuard(new AgentProperties(20, ".", true));
         var collector = new OrdersCollector(
                 properties(PermissionMode.DEFAULT, List.of(), List.of(), List.of()), guard, Map.of());
-        return new ToolContext(cache, new OrdersKeeper(collector, guard));
+        return new ToolContext(cache, new OrdersKeeper(collector, guard), todos);
     }
 
     public record Setup(
             ToolContext context, PermissionEvaluator evaluator, OrdersKeeper orders) {}
 
     public static Setup setup(PermissionProperties p, WorkspaceGuard guard, FileStateCache cache) {
+        return setup(p, guard, cache, new TodoStore(16_384));
+    }
+
+    public static Setup setup(
+            PermissionProperties p, WorkspaceGuard guard, FileStateCache cache, TodoStore todos) {
         // Свои временные файлы user/project/local: «запомнить» пишет в local, личные настройки не читаем и не трогаем.
         var collector = new OrdersCollector(p, guard, temporaryOrdersFiles());
         var orders = new OrdersKeeper(collector, guard);
         return new Setup(
-                new ToolContext(cache, orders),
+                new ToolContext(cache, orders, todos),
                 new PermissionEvaluator(orders),
                 orders);
     }
@@ -95,7 +105,18 @@ public class TestPermissionConfig {
             FileStateCache cache,
             PermissionProperties p,
             PermissionPrompt prompt) {
-        var setup = setup(p, new WorkspaceGuard(new AgentProperties(20, ".", true)), cache);
+        return registry(tools, events, cache, new TodoStore(16_384), p, prompt);
+    }
+
+    /** Агенту и инструментам нужен один и тот же план — поэтому хранилище приходит снаружи. */
+    public static ToolRegistry registry(
+            List<Tool<?>> tools,
+            ApplicationEventPublisher events,
+            FileStateCache cache,
+            TodoStore todos,
+            PermissionProperties p,
+            PermissionPrompt prompt) {
+        var setup = setup(p, new WorkspaceGuard(new AgentProperties(20, ".", true)), cache, todos);
         return new ToolRegistry(
                 tools,
                 events,

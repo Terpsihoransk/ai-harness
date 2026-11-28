@@ -8,6 +8,7 @@ import ru.harness.context.ProjectMemoryLoader;
 import ru.harness.context.SystemPromptBuilder;
 import ru.harness.tool.FileStateCache;
 import ru.harness.tool.SpringAiToolAdapter;
+import ru.harness.tool.TodoStore;
 import ru.harness.tool.Tool;
 import ru.harness.tool.ToolRegistry;
 
@@ -29,11 +30,13 @@ final class TestAgents {
             RecordingEventPublisher events,
             AgentProperties properties,
             Tool<?>... tools) {
+        TodoStore todos = new TodoStore(16_384);
         ToolRegistry registry =
                 TestPermissionConfig.registry(
                         List.of(tools),
                         events,
                         new FileStateCache(),
+                        todos,
                         TestPermissionConfig.permissive(),
                         TestPermissionConfig.allowOnce());
         return new Agent(
@@ -42,7 +45,8 @@ final class TestAgents {
                 registry,
                 new SpringAiToolAdapter(registry),
                 properties,
-                context(registry, properties));
+                context(registry, properties),
+                todos);
     }
 
     /**

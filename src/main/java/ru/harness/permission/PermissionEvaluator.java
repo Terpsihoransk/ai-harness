@@ -55,8 +55,5 @@ public class PermissionEvaluator {
         if (allow != null) return PermissionDecision.allow("разрешено правилом " + allow.rule());
 
         return fromTool;
-
-
-
     }
 }
