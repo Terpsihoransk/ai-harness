@@ -1,6 +1,9 @@
 package ru.harness.agent.event;
 
+import ru.harness.tool.TodoItem;
+
 import java.time.Duration;
+import java.util.List;
 
 /**
  * sealed нужна, чтобы можно было реализовать в других пакетах
@@ -24,4 +27,7 @@ public sealed interface AgentEvent {
     record PermissionRequested(String toolName, String target, String reason) implements AgentEvent { }
 
     record PermissionResolved(String toolName, boolean granted) implements AgentEvent { }
+
+    /** Агент переписал план. Событие публикует сам инструмент: только он знает, что список изменился. */
+    record TodosUpdated(List<TodoItem> todos) implements AgentEvent { }
 }

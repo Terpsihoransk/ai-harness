@@ -23,7 +23,7 @@ harness.agent:
 logging:
   level:
     root: WARN
-    com.harness: INFO
+    ru.harness: INFO
   pattern:
     console: "%msg%n"
 harness:

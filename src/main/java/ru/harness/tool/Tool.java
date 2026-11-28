@@ -1,5 +1,6 @@
 package ru.harness.tool;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.ai.util.json.schema.JsonSchemaGenerator;
 import ru.harness.permission.PermissionBehavior;
 import ru.harness.permission.PermissionDecision;
@@ -34,6 +35,15 @@ public interface Tool<I> {
 
     default String inputSchema() {
         return JsonSchemaGenerator.generateForType(inputType());
+    }
+
+    /**
+     * Реестр вызывает этот метод раньше проверки разрешений. Вызов, который этим инструментом делать
+     * не нужно, отклоняем здесь: человека не спрашиваем, а модели говорим, чем сделать иначе.
+     * null — вызов годится.
+     */
+    default @Nullable String validateInput(I input, ToolContext context) {
+        return null;
     }
 
     /**
