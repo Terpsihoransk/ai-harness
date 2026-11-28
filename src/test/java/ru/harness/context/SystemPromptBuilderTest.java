@@ -2,8 +2,7 @@ package ru.harness.context;
 
 import ru.harness.TestPermissionConfig;
 import ru.harness.agent.AgentProperties;
-import ru.harness.tool.FileStateCache;
-import ru.harness.tool.Tool;
+import ru.harness.tool.FileStateCache;import ru.harness.tool.Tool;
 import ru.harness.tool.ToolContext;
 import ru.harness.tool.ToolRegistry;
 import ru.harness.tool.ToolResult;
@@ -84,6 +83,16 @@ class SystemPromptBuilderTest {
         assertThat(prompt)
                 .as("в промпт едет только первая строка описания, остальное — в схеме инструмента")
                 .doesNotContain("Usage: ...");
+    }
+
+    @Test
+    void объясняетМоделиОчисткуОтветовИнструментов() {
+        String prompt = builder(false).build(List.of());
+
+        assertThat(prompt).contains(
+                "# Function result clearing",
+                "The " + Compactor.KEEP_RECENT_RESULTS + " most recent results are always kept.",
+                Compactor.CLEARED);
     }
 
     /** Главный тезис урока: характер — это данные, а не код. */

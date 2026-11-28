@@ -1,6 +1,7 @@
 package ru.harness.agent;
 
 import ru.harness.TestPermissionConfig;
+import ru.harness.context.Compactor;
 import ru.harness.context.ContextManager;
 import ru.harness.context.GitStatusProvider;
 import ru.harness.context.ProjectMemoryLoader;
@@ -88,7 +89,8 @@ class BashMissionOllamaTest {
                         new SpringAiToolAdapter(registry),
                         properties,
                         context,
-                        new TodoStore(16_384));
+                        new TodoStore(16_384),
+                        new Compactor(chatModel, events, 16_384));
 
         String answer = agent.run("Запусти тесты проекта и скажи, всё ли зелено.");
 
