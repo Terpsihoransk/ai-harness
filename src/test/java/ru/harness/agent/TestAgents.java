@@ -2,6 +2,7 @@ package ru.harness.agent;
 
 import org.springframework.ai.chat.model.ChatModel;
 import ru.harness.TestPermissionConfig;
+import ru.harness.context.Compactor;
 import ru.harness.context.ContextManager;
 import ru.harness.context.GitStatusProvider;
 import ru.harness.context.ProjectMemoryLoader;
@@ -46,7 +47,8 @@ final class TestAgents {
                 new SpringAiToolAdapter(registry),
                 properties,
                 context(registry, properties),
-                todos);
+                todos,
+                new Compactor(model, events, 16_384));
     }
 
     /**

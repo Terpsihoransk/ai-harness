@@ -4,12 +4,14 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import ru.harness.agent.event.AgentEvent;
+import ru.harness.context.Compactor;
 import ru.harness.context.ContextManager;
 import ru.harness.tool.SpringAiToolAdapter;
 import ru.harness.tool.TodoStore;
@@ -30,6 +32,7 @@ public class Agent {
     private final SpringAiToolAdapter springAiToolAdapter;
     private final AgentProperties agentProperties;
     private final TodoStore todos;
+    private final Compactor compactor;
 
     public Agent(ChatModel chatModel,
                  ApplicationEventPublisher publisher,
@@ -37,7 +40,8 @@ public class Agent {
                  SpringAiToolAdapter springAiToolAdapter,
                  AgentProperties agentProperties,
                  ContextManager contextManager,
-                 TodoStore todos) {
+                 TodoStore todos,
+                 Compactor compactor) {
         this.chatModel = chatModel;
         this.publisher = publisher;
         this.toolRegistry = toolRegistry;
@@ -45,6 +49,7 @@ public class Agent {
         this.agentProperties = agentProperties;
         this.conversation = new Conversation(contextManager.systemPrompt());
         this.todos = todos;
+        this.compactor = compactor;
     }
 
     public Conversation conversation() {
@@ -62,20 +67,27 @@ public class Agent {
 
     public String run(String userMessage) {
         Instant startTime = Instant.now();
+        compactor.autocompact(conversation);
         conversation.addUserMessage(userMessage);
         todos.reminderAfterUserMessage().ifPresent(conversation::addSystemReminder);
 
         publisher.publishEvent(new AgentEvent.TurnStarted(userMessage));
+        contextChanged("реплика человека");
         for (int iteration = 1; iteration <= agentProperties.maxTurns(); iteration++) {
-            AssistantMessage assistantMessage = askModel();
+            compactor.microcompact(conversation);
+            ChatResponse response = askModel();
+            AssistantMessage assistantMessage = response.getResult().getOutput();
             conversation.addAssistantMessage(assistantMessage);
+            conversation.countedByModel(response.getMetadata().getUsage());
             publisher.publishEvent(new AgentEvent.AgentSpoke(assistantMessage.getText()));
+            contextChanged("ответ модели");
             if (!assistantMessage.hasToolCalls()) {
                 publisher.publishEvent(new AgentEvent.TurnFinished(Duration.between(startTime, Instant.now()), iteration));
                 return assistantMessage.getText();
             }
             conversation.addToolResponses(executeAll(assistantMessage));
             todos.reminderAfterToolResults().ifPresent(conversation::addSystemReminder);
+            contextChanged("ответы инструментов");
         }
         publisher.publishEvent(new AgentEvent.TurnLimitReached(agentProperties.maxTurns()));
         publisher.publishEvent(new AgentEvent.TurnFinished(Duration.between(startTime, Instant.now()), agentProperties.maxTurns()));
@@ -83,13 +95,17 @@ public class Agent {
 
     }
 
-    private AssistantMessage askModel() {
+    private ChatResponse askModel() {
         Prompt prompt = Prompt.builder()
                 .messages(conversation.toPromptMessages())
                 .chatOptions(toolOptions())
                 .build();
 
-        return chatModel.call(prompt).getResult().getOutput();
+        return chatModel.call(prompt);
+    }
+
+    private void contextChanged(String cause) {
+        publisher.publishEvent(new AgentEvent.ContextChanged(cause));
     }
 
     private ToolResponseMessage executeAll(AssistantMessage assistantMessage) {

@@ -14,7 +14,7 @@
 
 Проект растёт от урока к уроку: каждый урок добавляет одну подсистему. Поэтому
 часть кода **намеренно** недоделана — это следующие уроки, а не забытый код.
-Текущее состояние — после урока 8 (ветка `les8`).
+Текущее состояние — после урока 9 (ветка `les9`).
 
 Работает сегодня:
 
@@ -27,14 +27,16 @@
   человеку в консоли и запоминание ответа;
 - план работы `TodoWrite` и напоминания о нём, когда ответы инструментов
   вытесняют план из окна модели;
+- сжатие истории: микрокомпакт стирает старые ответы инструментов (кроме пяти
+  последних), автокомпакт заменяет разговор пересказом, когда занято 40% окна;
 - системный промпт: статические правила + динамический контекст (окружение, git,
   `HARNESS.md`), собранный один раз на сессию;
 - события хода и HUD, подписанный на них;
-- грубая оценка размера контекста в токенах.
+- грубая оценка размера контекста в токенах и точный счёт от модели.
 
-Ещё не реализовано (следующие уроки): сжатие истории (урок 9), субагенты
-(`Task`), MCP. Строки для них в HUD уже заведены и появляются, когда появляется
-бин, а не когда дописана константа.
+Ещё не реализовано (следующие уроки): субагенты (`Task`), MCP. Строки для них
+в HUD уже заведены и появляются, когда появляется бин, а не когда дописана
+константа.
 
 ## 2. Стек и версии
 
@@ -57,7 +59,7 @@
 | --- | --- |
 | Поднять Ollama и скачать модель | `docker compose up -d` (нужен NVIDIA Container Toolkit) |
 | Запустить демонстрацию | `mvn spring-boot:run` (на Windows: `mvnw.cmd spring-boot:run`) |
-| Быстрые тесты (214 тестов, секунды, без сети) | `mvn test` |
+| Быстрые тесты (221 тест, секунды, без сети) | `mvn test` |
 | Полная проверка как в CI | `mvn -B verify` — то же, что [`build.yml`](.github/workflows/build.yml:24) |
 | Только тесты на живой модели | `mvn test -Dgroups=ollama -Dexcluded.groups=` |
 | Только приёмка демо-прогона | `mvn test -Dgroups=mission -Dexcluded.groups=` |
@@ -89,7 +91,7 @@
 | [`tool`](src/main/java/ru/harness/tool/Tool.java:14) | контракт инструментов, реестр, песочница, кэш прочитанного, план `TodoStore`, адаптер под Spring AI | да |
 | [`tool.impl`](src/main/java/ru/harness/tool/impl/FileReadTool.java:20) | семь конкретных инструментов и список игнорируемых папок | да |
 | [`permission`](src/main/java/ru/harness/permission/PermissionGate.java:10) | правила, режимы, проверка путей и команд, вопрос человеку | да |
-| [`context`](src/main/java/ru/harness/context/ContextManager.java:24) | сборка системного промпта: статика, окружение, git, `HARNESS.md`, оценка токенов | да |
+| [`context`](src/main/java/ru/harness/context/ContextManager.java:24) | сборка системного промпта: статика, окружение, git, `HARNESS.md`, оценка токенов; сжатие истории (`Compactor`) | да |
 | [`hud`](src/main/java/ru/harness/hud/Hud.java:21) | представление: что показать (`Hud`) и как выглядит (`MachineViewPrinter`) | это и есть экран |
 | [`demo`](src/main/java/ru/harness/demo/TargetPractice.java:7) | мишень для занятий — её правит агент на демонстрации | — |
 
@@ -103,8 +105,13 @@ flowchart TD
     Agent --> SpringAiToolAdapter
     Agent --> ContextManager
     Agent --> TodoStore
+    Agent --> Compactor
     Agent --> AgentEvent
     Agent --> ChatModel
+    Compactor --> Conversation
+    Compactor --> ChatModel
+    Compactor --> AgentEvent
+    Conversation --> TokenEstimator
     ContextManager --> GitStatusProvider
     ContextManager --> ProjectMemoryLoader
     ContextManager --> SystemPromptBuilder
@@ -173,21 +180,27 @@ flowchart TD
 
 ### 4.4 Один ход по шагам
 
-1. [`Agent.run`](src/main/java/ru/harness/agent/Agent.java:63) кладёт `UserMessage`
+1. [`Agent.run`](src/main/java/ru/harness/agent/Agent.java:63) сначала даёт
+   [`Compactor.autocompact`](src/main/java/ru/harness/context/Compactor.java:38)
+   сжать разговор, если занято 40% окна, затем кладёт `UserMessage`
    в [`Conversation`](src/main/java/ru/harness/agent/Conversation.java:15) и
    публикует `TurnStarted`. Если плана ещё нет, [`TodoStore`](src/main/java/ru/harness/tool/TodoStore.java:11)
    добавляет мягкое напоминание о `TodoWrite` служебной врезкой.
-2. Каждая итерация: `askModel()` собирает `Prompt` из
+2. Каждая итерация начинается с [`Compactor.microcompact`](src/main/java/ru/harness/context/Compactor.java:82):
+   старые ответы инструментов стираются. Затем `askModel()` собирает `Prompt` из
    [`Conversation.toPromptMessages()`](src/main/java/ru/harness/agent/Conversation.java:41)
    (системное сообщение всегда первым) и `toolOptions()` — описания **доступных**
    инструментов как `ToolCallback`.
-3. Ответ модели кладётся в историю, публикуется `AgentSpoke`.
+3. Ответ модели кладётся в историю, счёт токенов от модели запоминается
+   (`countedByModel`), публикуется `AgentSpoke`.
 4. Нет `toolCalls` → `TurnFinished`, текст возвращается вызывающему.
 5. Есть `toolCalls` → на каждый вызов `ToolRegistry.execute`, ответы собираются
    в `ToolResponseMessage` **с тем же `id`** → в историю → следующая итерация.
    `TodoStore` считает, сколько текста прошло мимо плана, и при необходимости
    вставляет напоминание.
-6. Итерации кончились → `TurnLimitReached`, `TurnFinished` и текст
+6. На каждое изменение разговора публикуется `ContextChanged`: по нему HUD
+   пересчитывает свободное место в окне.
+7. Итерации кончились → `TurnLimitReached`, `TurnFinished` и текст
    «Достигнут предел в N итераций — задача не завершена».
 
 ### 4.5 Внутри одного вызова инструмента
@@ -238,7 +251,7 @@ flowchart TD
   библиотека физически не может исполнить инструмент в обход реестра;
 - **история** (`Conversation`), **промпт** (`SystemPromptBuilder` +
   `ContextManager`), **допуск** (`WorkspaceGuard`, `FileStateCache`),
-  **план** (`TodoStore`).
+  **план** (`TodoStore`), **сжатие** (`Compactor`, `TokenEstimator`).
 
 **Следствия для правок:** инструмент регистрируется только как бин
 `Tool<?>` и попадает в `List<Tool<?>>`; `@Tool`-аннотированные бины,
@@ -255,6 +268,7 @@ flowchart TD
 по порядку: `identity` → `System` → `Doing tasks` →
 `Executing actions with care` → `Using your tools` (число доступных
 инструментов + инвентарь по строке на инструмент) → `Tone and style` →
+`Function result clearing` (что стирается и как это читать) →
 `Manner of speech` (если включён характер).
 
 Динамика ([`dynamicContext`](src/main/java/ru/harness/context/ContextManager.java:47)):
@@ -355,7 +369,7 @@ are»). Обратная сторона — регрессия урока 6:
 ### 4.10 События и HUD
 
 События — [`AgentEvent`](src/main/java/ru/harness/agent/event/AgentEvent.java:11),
-`sealed interface` с девятью записями:
+`sealed interface` с десятью записями:
 
 | Событие | Когда | Поля |
 | --- | --- | --- |
@@ -368,12 +382,14 @@ are»). Обратная сторона — регрессия урока 6:
 | `PermissionRequested` | перед вопросом человеку | имя, цель, причина |
 | `PermissionResolved` | после ответа | имя, разрешено или нет |
 | `TodosUpdated` | `TodoWrite` заменил план | список задач |
+| `ContextChanged` | разговор изменился: реплика, ответ модели, ответы инструментов, сжатие | причина |
 
 HUD ([`Hud`](src/main/java/ru/harness/hud/Hud.java:21)) — `@Component`,
 подписанный на события и на `ApplicationStartedEvent`: boot-лог подсистем,
 панель контекста перед каждым ходом (системный промпт + история + оценка
 токенов), «ЦЕЛЬ ОБНАРУЖЕНА / АНАЛИЗ ЗАВЕРШЁН / ПРОМАХ», вопрос разрешения,
-список целей из плана и итог хода. Инструменты, которые не только читают,
+список целей из плана, полоска свободного места в окне (`БЛОК ПАМЯТИ`) и итог
+хода. Инструменты, которые не только читают,
 показываются в boot-логе как `LOCKED`, пока режим не снял вопрос.
 
 Разделение: **что показать** решает `Hud`, **как выглядит** —
@@ -390,7 +406,7 @@ HUD ([`Hud`](src/main/java/ru/harness/hud/Hud.java:21)) — `@Component`,
 
 ## 5. Тесты
 
-Быстрый контур — 214 тестов, без сети и живой модели:
+Быстрый контур — 221 тест, без сети и живой модели:
 
 | Что проверяется | Где |
 | --- | --- |
@@ -400,6 +416,7 @@ HUD ([`Hud`](src/main/java/ru/harness/hud/Hud.java:21)) — `@Component`,
 | инструменты: успех, отказы, пределы, песочница | `FileReadToolTest`, `FileWriteToolTest`, `FileEditToolTest`, `GlobToolTest`, `GrepToolTest`, `BashToolTest` |
 | `Bash` не пишет текст в файлы | [`BashFileWriteTest`](src/test/java/ru/harness/tool/impl/BashFileWriteTest.java:1) |
 | план: замена списка, одно `IN_PROGRESS`, напоминания | [`TodoWriteToolTest`](src/test/java/ru/harness/tool/impl/TodoWriteToolTest.java:1), [`PlanReminderTest`](src/test/java/ru/harness/tool/PlanReminderTest.java:1) |
+| сжатие: микрокомпакт, автокомпакт, порог окна | [`CompactorTest`](src/test/java/ru/harness/context/CompactorTest.java:1) |
 | правила, режимы, пути, команды, диалог | `PermissionGateTest`, `PermissionEvaluatorTest`, `PathInspectorTest`, `OrdersKeeperTest`, `ConsolePermissionPromptTest` |
 | «править только прочитанное» | [`FileStateCacheTest`](src/test/java/ru/harness/tool/FileStateCacheTest.java:12) |
 | разметка HUD | [`HudTest`](src/test/java/ru/harness/hud/HudTest.java:19) |
