@@ -8,7 +8,7 @@ import ru.harness.context.GitStatusProvider;
 import ru.harness.context.ProjectMemoryLoader;
 import ru.harness.context.SystemPromptBuilder;
 import ru.harness.tool.FileStateCache;
-import ru.harness.tool.SpringAiToolAdapter;
+import ru.harness.tool.TodoStore;
 import ru.harness.tool.TodoStore;
 import ru.harness.tool.Tool;
 import ru.harness.tool.ToolRegistry;
@@ -40,15 +40,11 @@ final class TestAgents {
                         todos,
                         TestPermissionConfig.permissive(),
                         TestPermissionConfig.allowOnce());
-        return new Agent(
-                model,
-                events,
-                registry,
-                new SpringAiToolAdapter(registry),
-                properties,
-                context(registry, properties),
-                todos,
-                new Compactor(model, events, 16_384));
+        return new Agent.Builder(model, events, properties, new Compactor(model, events, 16_384))
+                .tools(registry)
+                .systemPrompt(context(registry, properties).systemPrompt())
+                .todos(todos)
+                .build();
     }
 
     /**

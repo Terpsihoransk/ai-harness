@@ -14,7 +14,7 @@
 
 Проект растёт от урока к уроку: каждый урок добавляет одну подсистему. Поэтому
 часть кода **намеренно** недоделана — это следующие уроки, а не забытый код.
-Текущее состояние — после урока 10 (ветка `les10`).
+Текущее состояние — после урока 11 (ветка `les11`).
 
 Работает сегодня:
 
@@ -31,14 +31,16 @@
   последних), автокомпакт заменяет разговор пересказом, когда занято 40% окна;
 - самоконтроль: одинаковый вызов инструмента подряд после третьей попытки
   блокируется, модель получает отказ и требование сменить подход;
+- субагенты: инструмент `Task` запускает отдельного агента `Explore`, который
+  только читает и возвращает отчёт, — со своей историей, своим промптом и
+  своим счётом токенов;
 - системный промпт: статические правила + динамический контекст (окружение, git,
   `HARNESS.md`), собранный один раз на сессию;
 - события хода и HUD, подписанный на них;
 - грубая оценка размера контекста в токенах и точный счёт от модели.
 
-Ещё не реализовано (следующие уроки): субагенты (`Task`), MCP. Строки для них
-в HUD уже заведены и появляются, когда появляется бин, а не когда дописана
-константа.
+Ещё не реализовано (следующий урок): MCP. Строка для него в HUD уже заведена
+и появляется, когда появляется бин, а не когда дописана константа.
 
 ## 2. Стек и версии
 
@@ -61,7 +63,7 @@
 | --- | --- |
 | Поднять Ollama и скачать модель | `docker compose up -d` (нужен NVIDIA Container Toolkit) |
 | Запустить демонстрацию | `mvn spring-boot:run` (на Windows: `mvnw.cmd spring-boot:run`) |
-| Быстрые тесты (221 тест, секунды, без сети) | `mvn test` |
+| Быстрые тесты (230 тестов, секунды, без сети) | `mvn test` |
 | Полная проверка как в CI | `mvn -B verify` — то же, что [`build.yml`](.github/workflows/build.yml:24) |
 | Только тесты на живой модели | `mvn test -Dgroups=ollama -Dexcluded.groups=` |
 | Только приёмка демо-прогона | `mvn test -Dgroups=mission -Dexcluded.groups=` |
@@ -71,7 +73,11 @@
 создаётся, поэтому тесты его не запускают.
 
 Рабочую папку и предел итераций задаёт [`application.yaml`](src/main/resources/application.yaml:18):
-`harness.agent.workspace-root` и `harness.agent.max-turns`. Третий параметр —
+`harness.agent.workspace-root` и `harness.agent.max-turns`. Окно модели —
+`spring.ai.ollama.chat.num-ctx`; здесь оно **32768**, а не 16384 из курса:
+демо урока 11 читает пять JSON справочника (~21 тыс. токенов), и в 16k задание
+не доезжало до модели — Ollama выкидывала часть промпта. От окна же считаются
+порог автокомпакта (40%) и напоминания о плане (20%). Третий параметр —
 `harness.agent.personality-enabled` (по умолчанию `true`) — включает секцию
 характера в промпте. Режим разрешений — `harness.permission.mode`
 ([`application.yaml`](src/main/resources/application.yaml:30)); вопросы человеку
@@ -89,7 +95,7 @@
 
 | Пакет | Ответственность | Про экран не знает |
 | --- | --- | --- |
-| [`agent`](src/main/java/ru/harness/agent/Agent.java:25) | цикл хода, история разговора, сторож повторных вызовов, свойства, события | да |
+| [`agent`](src/main/java/ru/harness/agent/Agent.java:25) | цикл хода, история разговора, сторож повторных вызовов, субагенты (`Task`, `SubagentFactory`), сборка бинов, свойства, события | да |
 | [`tool`](src/main/java/ru/harness/tool/Tool.java:14) | контракт инструментов, реестр, песочница, кэш прочитанного, план `TodoStore`, адаптер под Spring AI | да |
 | [`tool.impl`](src/main/java/ru/harness/tool/impl/FileReadTool.java:20) | семь конкретных инструментов и список игнорируемых папок | да |
 | [`permission`](src/main/java/ru/harness/permission/PermissionGate.java:10) | правила, режимы, проверка путей и команд, вопрос человеку | да |
@@ -113,6 +119,11 @@ flowchart TD
     Agent --> RepeatedCallGuard
     RepeatedCallGuard --> ToolRegistry
     RepeatedCallGuard --> AgentEvent
+    AgentConfiguration --> Agent
+    AgentTool --> SubagentFactory
+    SubagentFactory --> Agent
+    SubagentFactory --> ToolRegistry
+    SubagentFactory --> ToolContext
     Compactor --> Conversation
     Compactor --> ChatModel
     Compactor --> AgentEvent
@@ -177,7 +188,8 @@ flowchart TD
 | --- | --- | --- |
 | Старт приложения | [`AiHarnessApplication`](src/main/java/ru/harness/AiHarnessApplication.java:7) | `@SpringBootApplication` + `@ConfigurationPropertiesScan` |
 | Демонстрация | [`DemoRunner.run`](src/main/java/ru/harness/DemoRunner.java:29) | задаёт вопрос из кода; профиль `!test` |
-| Один ход | [`Agent.run`](src/main/java/ru/harness/agent/Agent.java:63) | добавляет сообщение, крутит цикл, возвращает текст |
+| Один ход | [`Agent.run`](src/main/java/ru/harness/agent/Agent.java:88) | добавляет сообщение, крутит цикл, возвращает текст |
+| Сборка агентов | [`AgentConfiguration`](src/main/java/ru/harness/agent/AgentConfiguration.java:17) | прототип `Agent.Builder` + главный агент из него |
 | Единственный вызов инструмента | [`ToolRegistry.execute`](src/main/java/ru/harness/tool/ToolRegistry.java:51) | разбор JSON, проверка входа, разрешения, события, preview для HUD |
 | Единственное место вопроса человеку | [`PermissionGate.authorize`](src/main/java/ru/harness/permission/PermissionGate.java:22) | `ASK` превращается в консольный диалог |
 | Единственный законный путь из строки | [`WorkspaceGuard.resolve`](src/main/java/ru/harness/tool/WorkspaceGuard.java:25) | нормализация и проверка симлинков |
@@ -259,7 +271,8 @@ flowchart TD
   библиотека физически не может исполнить инструмент в обход реестра;
 - **история** (`Conversation`), **промпт** (`SystemPromptBuilder` +
   `ContextManager`), **допуск** (`WorkspaceGuard`, `FileStateCache`),
-  **план** (`TodoStore`), **сжатие** (`Compactor`, `TokenEstimator`).
+  **план** (`TodoStore`), **сжатие** (`Compactor`, `TokenEstimator`),
+  **субагенты** (`AgentTool`, `SubagentFactory`, `Agent.Builder`).
 
 **Следствия для правок:** инструмент регистрируется только как бин
 `Tool<?>` и попадает в `List<Tool<?>>`; `@Tool`-аннотированные бины,
@@ -275,7 +288,8 @@ flowchart TD
 Статика ([`SystemPromptBuilder.build`](src/main/java/ru/harness/context/SystemPromptBuilder.java:22)),
 по порядку: `identity` → `System` → `Doing tasks` →
 `Executing actions with care` → `Using your tools` (число доступных
-инструментов + инвентарь по строке на инструмент) → `Tone and style` →
+инструментов + инвентарь по строке на инструмент; если есть `Task` — ещё два
+пункта про делегирование) → `Tone and style` →
 `Function result clearing` (что стирается и как это читать) →
 `Manner of speech` (если включён характер).
 
@@ -377,7 +391,7 @@ are»). Обратная сторона — регрессия урока 6:
 ### 4.10 События и HUD
 
 События — [`AgentEvent`](src/main/java/ru/harness/agent/event/AgentEvent.java:11),
-`sealed interface` с одиннадцатью записями:
+`sealed interface` с тринадцатью записями:
 
 | Событие | Когда | Поля |
 | --- | --- | --- |
@@ -392,15 +406,18 @@ are»). Обратная сторона — регрессия урока 6:
 | `TodosUpdated` | `TodoWrite` заменил план | список задач |
 | `ContextChanged` | разговор изменился: реплика, ответ модели, ответы инструментов, сжатие | причина |
 | `RepeatedCallBlocked` | сторож не дал выполнить одинаковый вызов | имя инструмента, номер повтора |
+| `SubagentStarted` | `Task` выслал субагента | описание задачи |
+| `SubagentFinished` | субагент вернул отчёт | описание, длина отчёта, время |
 
 HUD ([`Hud`](src/main/java/ru/harness/hud/Hud.java:21)) — `@Component`,
 подписанный на события и на `ApplicationStartedEvent`: boot-лог подсистем,
 панель контекста перед каждым ходом (системный промпт + история + оценка
 токенов), «ЦЕЛЬ ОБНАРУЖЕНА / АНАЛИЗ ЗАВЕРШЁН / ПРОМАХ», вопрос разрешения,
 список целей из плана, полоска свободного места в окне (`БЛОК ПАМЯТИ`),
-блокировка повторного вызова (`ПОВТОР ЗАБЛОКИРОВАН`) и итог хода. Инструменты,
-которые не только читают, показываются в boot-логе как `LOCKED`, пока режим не
-снял вопрос.
+блокировка повторного вызова (`ПОВТОР ЗАБЛОКИРОВАН`), вылет и возвращение
+разведки (`РАЗВЕДКА ВЫСЛАНА / ВЕРНУЛАСЬ`) и итог хода. Инструменты, которые
+не только читают, показываются в boot-логе как `LOCKED`, пока режим не снял
+вопрос.
 
 Разделение: **что показать** решает `Hud`, **как выглядит** —
 [`MachineViewPrinter`](src/main/java/ru/harness/hud/MachineViewPrinter.java:37)
@@ -409,18 +426,50 @@ HUD ([`Hud`](src/main/java/ru/harness/hud/Hud.java:21)) — `@Component`,
 Связь «имя инструмента → часть тела Терминатора» — только в
 [`BodyPart`](src/main/java/ru/harness/hud/BodyPart.java:40): `Read`/`Grep` —
 оптические сенсоры, `Glob` — шасси, `Edit`/`Write` — манипуляторы, `Bash` —
-вооружение, `TodoWrite` — тактический процессор. Части без инструментов
-объявлены заранее (`REINFORCEMENTS` → `Task`): строка в boot-логе появляется,
+вооружение, `TodoWrite` — тактический процессор, `Task` — звено подкрепления.
+Части без инструментов объявлены заранее: строка в boot-логе появляется,
 когда появляется бин, а не когда дописана константа. Один инструмент,
 заявленный двумя частями, роняет старт приложения.
 
+### 4.11 Субагенты
+
+`Task` — обычный инструмент, который вместо работы с миром запускает второго
+агента и возвращает его отчёт.
+
+- [`AgentTool`](src/main/java/ru/harness/agent/AgentTool.java:15) — фасад:
+  публикует `SubagentStarted`/`SubagentFinished`, добавляет к отчёту
+  `AFTER_REPORT` («это отчёт разведки, не повторяй его работу»).
+- [`SubagentFactory`](src/main/java/ru/harness/agent/SubagentFactory.java:15) —
+  собирает субагента из прототипа `Agent.Builder`: свой `TodoStore`, свой
+  `FileStateCache`, свой системный промпт `SUBAGENT_PROMPT` и только читающие
+  инструменты (`isReadOnly`, без `Task` и `TodoWrite`).
+- [`ToolRegistry.subset`](src/main/java/ru/harness/tool/ToolRegistry.java:49) —
+  тот же реестр с теми же разрешениями и шиной, но с урезанным набором
+  инструментов и своей памятью чтения.
+
+Главного от дочернего отличает `agentId`: у дочернего он есть, у главного —
+`null`. Дочерний не публикует `TurnStarted`/`TurnFinished`/`ContextChanged`,
+не получает напоминаний о плане и не перечисляет типы агентов — иначе HUD и
+история главного разговора заполнялись бы чужими событиями.
+
+Прототип заготовки — бин
+[`Agent.Builder`](src/main/java/ru/harness/agent/AgentConfiguration.java:22)
+со scope `prototype`: каждый субагент получает свою копию, дособирает её и
+выбрасывает. Главный агент собирается тем же билдером в
+[`AgentConfiguration.agent`](src/main/java/ru/harness/agent/AgentConfiguration.java:30).
+
+Первое сообщение главного разговора получает врезку `LISTING_REMINDER` со
+списком доступных типов агентов — модель узнаёт про `Explore` из разговора,
+а не только из описания инструмента.
+
 ## 5. Тесты
 
-Быстрый контур — 221 тест, без сети и живой модели:
+Быстрый контур — 230 тестов, без сети и живой модели:
 
 | Что проверяется | Где |
 | --- | --- |
-| цикл: вызов инструмента, несколько вызовов за ход, лимит, ошибки | [`AgentLoopTest`](src/test/java/ru/harness/agent/AgentLoopTest.java:26) |
+| цикл: вызов инструмента, несколько вызовов за ход, лимит, ошибки, сторож повторов | [`AgentLoopTest`](src/test/java/ru/harness/agent/AgentLoopTest.java:26) |
+| субагент: только чтение, без `Task`, своя история | [`AgentToolTest`](src/test/java/ru/harness/agent/AgentToolTest.java:1) |
 | возврат текста, память между ходами, порядок сообщений | `AgentTest`, `ConversationTest` |
 | сборка промпта, кэш, секции контекста | [`ContextManagerTest`](src/test/java/ru/harness/context/ContextManagerTest.java:20), `ContextSourcesTest`, `SystemPromptBuilderTest` |
 | инструменты: успех, отказы, пределы, песочница | `FileReadToolTest`, `FileWriteToolTest`, `FileEditToolTest`, `GlobToolTest`, `GrepToolTest`, `BashToolTest` |
@@ -493,8 +542,9 @@ HUD ([`Hud`](src/main/java/ru/harness/hud/Hud.java:21)) — `@Component`,
 - Не добавлять зависимости без необходимости: каждая едет в сборку ученика.
 - Не писать абстракцию раньше её первого потребителя.
 - Не трогать [`TargetPractice`](src/main/java/ru/harness/demo/TargetPractice.java:7)
-  в обычной работе: это мишень, она намеренно недоделана. Править её можно
-  только в рамках демонстрации урока — и правку надо откатить.
+  и [`PhoneBook`](src/main/java/ru/harness/demo/PhoneBook.java:27) в обычной
+  работе: это мишени, они намеренно недоделаны. Править их можно только в
+  рамках демонстрации урока — и правку надо откатить.
 - Не расширять `hud` логикой агента и не тянуть его цвета и метафоры в ядро.
 - Не переносить исполнение инструментов в Spring AI и не «оптимизировать»
   адаптер в рабочий `ToolCallback`.
@@ -528,7 +578,9 @@ HUD ([`Hud`](src/main/java/ru/harness/hud/Hud.java:21)) — `@Component`,
 | `FileEditTool` нормализует все окончания строк файла | [`FileEditTool`](src/main/java/ru/harness/tool/impl/FileEditTool.java:93) | файл со смешанными LF/CRLF после правки станет однородным |
 | `harness.agent` записан в YAML плоско | [`application.yaml`](src/main/resources/application.yaml:18) | рядом с вложенным `harness.permission` это ловушка для следующей правки |
 | длина окна для напоминаний берётся из свойства Ollama | [`TodoStore`](src/main/java/ru/harness/tool/TodoStore.java:18) | `spring.ai.ollama.chat.num-ctx` — параметр провайдера, а не агента |
-| у `RepeatedCallGuard` нет тестов | [`RepeatedCallGuard`](src/main/java/ru/harness/agent/RepeatedCallGuard.java:15) | поведение проверяется только демо-прогоном; в курсе тесты сторожа появляются в уроке 11 |
+| `TodoWrite` требует `status`, а маленькая модель его не присылает | [`TodoWriteTool`](src/main/java/ru/harness/tool/impl/TodoWriteTool.java:98) | в демо на qwen3.5:4b модель четыре раза подряд отправила пункты только с `content`/`activeForm`; план не завёлся, ответ был ошибкой `у задачи ... не указан status` |
+| окно модели 32768 вместо 16384 из курса | [`application.yaml`](src/main/resources/application.yaml:16) | с 16k демо урока 11 (пять JSON по ~11 КБ) переполняло окно: Ollama выкидывала часть промпта, модель отвечала перечнем ключей вместо кода. С 32k — 12 итераций и зелёная приёмка |
+| модель отмечает `mvnw test` выполненным, не вызывая `Bash` | — | в прогоне урока 11 финальный план закрыт пунктом «Проверить через mvnw test», хотя `Bash` не вызывался: модель вывела «4/4» из прочитанного теста. Приёмку пришлось запускать руками |
 
 ## 10. Чек-лист перед сдачей
 

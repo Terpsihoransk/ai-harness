@@ -13,7 +13,7 @@ spring:
         think: false # выключаем рассуждения
         temperature: 0.2
         model: qwen3.5:4b
-        num-ctx: 16384
+        num-ctx: 32768 # окно под демо урока 11: пять JSON справочника не помещаются в 16k
 
 harness.agent:
   workspace-root: .
