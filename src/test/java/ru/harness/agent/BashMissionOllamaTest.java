@@ -10,7 +10,6 @@ import ru.harness.permission.PermissionMode;
 import ru.harness.permission.PermissionPrompt;
 import ru.harness.permission.PermissionProperties;
 import ru.harness.tool.FileStateCache;
-import ru.harness.tool.SpringAiToolAdapter;
 import ru.harness.tool.TodoStore;
 import ru.harness.tool.Tool;
 import ru.harness.tool.ToolContext;
@@ -81,16 +80,13 @@ class BashMissionOllamaTest {
                         new ProjectMemoryLoader(properties),
                         new SystemPromptBuilder(registry, properties),
                         properties);
-        Agent agent =
-                new Agent(
-                        chatModel,
-                        events,
-                        registry,
-                        new SpringAiToolAdapter(registry),
-                        properties,
-                        context,
-                        new TodoStore(16_384),
-                        new Compactor(chatModel, events, 16_384));
+        Agent agent = new Agent.Builder(
+                chatModel, events, properties,
+                new Compactor(chatModel, events, 16_384))
+                .tools(registry)
+                .systemPrompt(context.systemPrompt())
+                .todos(new TodoStore(16_384))
+                .build();
 
         String answer = agent.run("Запусти тесты проекта и скажи, всё ли зелено.");
 

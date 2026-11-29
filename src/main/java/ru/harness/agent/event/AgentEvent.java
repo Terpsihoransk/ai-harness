@@ -37,4 +37,8 @@ public sealed interface AgentEvent {
     /** Сторож не дал выполнить одинаковый вызов: модель уходит в цикл. */
     record RepeatedCallBlocked(String toolName, int callCount) implements AgentEvent {
     }
+
+    record SubagentStarted(String description) implements AgentEvent { }
+
+    record SubagentFinished(String description, int reportChars, Duration elapsed) implements AgentEvent { }
 }
