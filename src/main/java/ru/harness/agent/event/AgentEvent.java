@@ -33,4 +33,8 @@ public sealed interface AgentEvent {
 
     /** В разговоре что-то изменилось — пора пересчитать свободное место в окне. */
     record ContextChanged(String cause) implements AgentEvent { }
+
+    /** Сторож не дал выполнить одинаковый вызов: модель уходит в цикл. */
+    record RepeatedCallBlocked(String toolName, int callCount) implements AgentEvent {
+    }
 }
