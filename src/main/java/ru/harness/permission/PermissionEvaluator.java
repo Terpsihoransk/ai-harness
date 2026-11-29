@@ -6,6 +6,14 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 
+/**
+ * Решает, можно ли выполнить вызов: правило на весь инструмент, режим и собственное решение
+ * инструмента.
+ *
+ * <p>Порядок проверок — часть контракта: {@code DENY} любого источника сильнее {@code ALLOW}
+ * и режима, а {@code askAlways} не снимается даже {@code BYPASS_PERMISSIONS}. Менять порядок
+ * можно только вместе с тестами.
+ */
 @Service
 public class PermissionEvaluator {
     private final OrdersKeeper ordersKeeper;

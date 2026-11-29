@@ -11,6 +11,14 @@ import ru.harness.tool.ToolRegistry;
 
 import java.util.UUID;
 
+/**
+ * Собирает субагента: своя история, свой план, свой кэш чтения и только читающие инструменты.
+ *
+ * <p>Главное здесь не набор инструментов, а отдельный контекст: чтение файлов субагентом
+ * не съедает окно главного разговора. Поэтому {@code Task} и {@code TodoWrite} дочернему не
+ * выдаются, а урезанный реестр берётся из {@link ToolRegistry#subset} с теми же
+ * разрешениями.
+ */
 @Component
 public class SubagentFactory {
     private final ObjectProvider<ToolRegistry> registryProvider;

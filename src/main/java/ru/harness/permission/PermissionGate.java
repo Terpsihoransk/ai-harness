@@ -6,6 +6,14 @@ import ru.harness.tool.ToolContext;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
+/**
+ * Превращает решение {@link PermissionEvaluator} в один вопрос человеку и обратно.
+ *
+ * <p>Единственное место, где спрашивают человека: на {@code ASK} публикуется событие,
+ * ответ читает {@link PermissionPrompt}. Ответ {@code ALLOW_ALWAYS} сначала пишется в
+ * local-файл и только потом попадает в память сессии — иначе сбой записи оставил бы
+ * согласие, которого не будет после перезапуска.
+ */
 @Service
 public class PermissionGate {
 

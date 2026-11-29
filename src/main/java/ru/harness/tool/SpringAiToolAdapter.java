@@ -5,6 +5,13 @@ import org.springframework.ai.tool.definition.ToolDefinition;
 
 import java.util.List;
 
+/**
+ * Переводит наши инструменты в {@link ToolCallback} для Spring AI — но только как описание.
+ *
+ * <p>{@code call} намеренно бросает исключение: библиотека не должна исполнять инструмент
+ * в обход {@link ToolRegistry}, где живут разрешения, события и кэш прочитанного. Этот
+ * адаптер нельзя «оптимизировать» в рабочий — на такой границе стоит весь проект.
+ */
 public class SpringAiToolAdapter {
 
     private final ToolRegistry registry;

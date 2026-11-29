@@ -14,6 +14,11 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+/**
+ * Точная замена фрагмента: требует, чтобы файл был прочитан, и отказывается править
+ * неоднозначное место. Сравнение идёт по {@code \n}, а концы строк файла сохраняются —
+ * иначе правка ломала бы CRLF-файлы Windows.
+ */
 @Component
 public class FileEditTool implements Tool<FileEditTool.Input> {
 

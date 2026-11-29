@@ -16,6 +16,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+/**
+ * Чтение файла с номерами строк. Отдаёт модели не больше {@link #DEFAULT_LIMIT} строк:
+ * остальное она должна запросить сама, а не вытеснять из окна целыми файлами.
+ */
 @Component
 public class FileReadTool implements Tool<FileReadTool.Input> {
 

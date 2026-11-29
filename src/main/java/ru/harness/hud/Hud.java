@@ -18,6 +18,13 @@ import java.util.Map;
 import static ru.harness.hud.BodyPart.forToolName;
 import static ru.harness.hud.LanguageUtils.plural;
 
+/**
+ * Представление: решает, что показать человеку по каждому событию агента.
+ *
+ * <p>Как это выглядит и куда печатать — знает {@link MachineViewPrinter}; здесь нет ни
+ * цветов, ни {@code PrintStream}. Ядро про HUD не знает: уберите пакет целиком, и агент
+ * продолжит работать.
+ */
 @Component
 public class Hud {
 

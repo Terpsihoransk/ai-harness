@@ -9,6 +9,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 
+/**
+ * Читает {@code HARNESS.md} — память самого агента о проекте — и отдаёт её в промпт.
+ *
+ * <p>Это не {@code AGENTS.md}: тот читает внешний агент, который правит репозиторий. Файл
+ * необязателен; длинный текст обрезается по {@link #MAX_CHARS}, чтобы заметки о проекте не
+ * вытеснили из окна саму задачу.
+ */
 @Component
 public class ProjectMemoryLoader {
 

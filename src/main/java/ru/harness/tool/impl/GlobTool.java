@@ -20,6 +20,10 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Stream;
 
+/**
+ * Поиск файлов по шаблону имени. Свежие идут первыми, а служебные каталоги пропускаются:
+ * артефакты сборки не должны вытеснять из выдачи исходники.
+ */
 @Component
 public class GlobTool implements Tool<GlobTool.Input> {
 

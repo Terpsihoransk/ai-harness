@@ -14,6 +14,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
+/**
+ * Сжатие истории, когда она перестаёт помещаться в окно модели.
+ *
+ * <p>Два режима: {@code microcompact} стирает старые ответы инструментов — это данные,
+ * которые дешевле прочитать заново, чем хранить; {@code autocompact} заменяет разговор
+ * пересказом, когда занято 40% окна. Оба меняют историю за спиной модели, поэтому в
+ * системном промпте есть секция «Function result clearing», а счёт токенов ведёт
+ * {@code Conversation}.
+ */
 @Component
 public class Compactor {
 

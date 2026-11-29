@@ -13,6 +13,10 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+/**
+ * Создаёт файл или перезаписывает его целиком; недостающие каталоги создаёт сам. Поверх
+ * существующего файла — только после {@code Read}: иначе модель затрёт то, чего не видела.
+ */
 @Component
 public class FileWriteTool implements Tool<FileWriteTool.Input> {
 

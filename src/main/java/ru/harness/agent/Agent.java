@@ -22,6 +22,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
+/**
+ * Цикл хода: модель → инструменты → модель, пока не кончится лимит итераций.
+ *
+ * <p>Один класс обслуживает и главный агент, и субагента; отличает их {@code agentId}.
+ * У дочернего он есть — и тогда события хода, напоминания о плане и список типов агентов
+ * остаются главному разговору, а не засоряют его. Агентом-бином класс больше не является:
+ * его собирает {@link AgentConfiguration} из {@link Builder}.
+ */
 public class Agent {
 
     private final ApplicationEventPublisher publisher;

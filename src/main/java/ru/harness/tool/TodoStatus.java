@@ -4,6 +4,10 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 
 import java.util.Locale;
 
+/**
+ * Состояние пункта плана. Имена констант — часть схемы инструмента, поэтому в JSON их
+ * принимаем и в нижнем регистре: модель охотно пишет {@code in_progress}.
+ */
 public enum TodoStatus {
     PENDING,
     IN_PROGRESS,

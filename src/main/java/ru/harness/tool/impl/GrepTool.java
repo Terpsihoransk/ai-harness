@@ -21,6 +21,10 @@ import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 import java.util.stream.Stream;
 
+/**
+ * Поиск по содержимому файлов: три режима вывода, предел совпадений и пропуск служебных
+ * каталогов — чтобы десяток свежих артефактов сборки не выглядел как результат поиска.
+ */
 @Component
 public class GrepTool implements Tool<GrepTool.Input> {
     private static final int MAX_MATCHES = 100;

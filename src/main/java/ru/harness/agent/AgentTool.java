@@ -11,6 +11,13 @@ import ru.harness.tool.ToolResult;
 import java.time.Duration;
 import java.time.Instant;
 
+/**
+ * Инструмент {@code Task}: запускает отдельного агента и возвращает его отчёт.
+ *
+ * <p>Единственный инструмент, который не работает с миром сам, а запускает ещё один цикл.
+ * Отчёт — всё, что увидит вызывающий: история субагента ему недоступна, поэтому к отчёту
+ * добавляется {@link #AFTER_REPORT} с запретом дублировать уже сделанную работу.
+ */
 @Component
 public class AgentTool implements Tool<AgentTool.Input> {
 

@@ -6,7 +6,8 @@ import java.time.Duration;
 import java.util.List;
 
 /**
- * sealed нужна, чтобы можно было реализовать в других пакетах
+ * События хода агента. {@code sealed} держит список закрытым: HUD и тесты подписываются на
+ * известные записи, и новое событие нельзя добавить в обход этого файла.
  */
 public sealed interface AgentEvent {
 

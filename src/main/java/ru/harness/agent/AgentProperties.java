@@ -3,6 +3,11 @@ package ru.harness.agent;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
+/**
+ * Настройки агента из {@code harness.agent.*}: предел итераций, рабочая папка и включён ли
+ * характер. Проверяются при связывании конфигурации — неверное значение роняет старт, а не
+ * превращается в тихую единицу.
+ */
 @ConfigurationProperties("harness.agent")
 public record AgentProperties(
         @DefaultValue("20") int maxTurns,

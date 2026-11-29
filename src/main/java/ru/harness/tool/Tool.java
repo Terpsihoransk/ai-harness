@@ -11,6 +11,13 @@ import ru.harness.permission.PermissionUpdate;
 import java.util.List;
 import java.util.Locale;
 
+/**
+ * Контракт инструмента, который видит модель: имя, описание, схема входа и исполнение.
+ *
+ * <p>Добавить инструмент можно только бином {@code Tool<?>}: реестр сам соберёт список из
+ * контекста Spring. Исполняет инструмент {@link ToolRegistry}, поэтому здесь нет ни
+ * событий, ни разрешений — это забота реестра, а не самого инструмента.
+ */
 public interface Tool<I> {
 
     String name();

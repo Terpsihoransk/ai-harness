@@ -3,6 +3,13 @@ package ru.harness.tool;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Ответ инструмента модели: текст и признак ошибки.
+ *
+ * <p>Ошибка — это тоже результат. Исключение внутри {@code call} реестр поймает, но модель
+ * получит бесполезное сообщение; поэтому отказ возвращают через {@link #error} с подсказкой,
+ * что делать дальше, и он попадает в историю как обычный ответ инструмента.
+ */
 public record ToolResult(String content, boolean error) {
     public static ToolResult ok(String content) {
         return new ToolResult(content, false);

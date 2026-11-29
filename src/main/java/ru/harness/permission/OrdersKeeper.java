@@ -5,6 +5,12 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 
+/**
+ * Текущие разрешения сессии: режим, накопленные правила и дополнительные рабочие каталоги.
+ *
+ * <p>Обновляется на месте после ответа «запомнить». Снимок отдаётся целиком через
+ * {@link #snapshot()}, поэтому проверка одного вызова не видит полуобновлённое состояние.
+ */
 @Component
 public class OrdersKeeper {
     private final OrdersCollector collector;
